@@ -189,6 +189,165 @@ jobs:
           SH
           chmod +x app/src/main/assets/bin/janvi_netcap_export
 
+          # Tier 3: Altare & GitHub Actions Cloud Build Helper
+          cat > app/src/main/assets/bin/janvi_cloud_build <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          REPO="${JANVI_REPO:-Cyxy66r/antigem}"
+          WORKFLOW="${JANVI_WORKFLOW:-build-janvios.yml}"
+          ALTARE_HOST="${ALTARE_HOST:-sg-sgp10.altare.global}"
+          ALTARE_PORT="${ALTARE_PORT:-25050}"
+          DEST="${HOME}/projects/Vaibhav/builds"
+          case "${1:-status}" in
+            status)
+              gh run list --repo "$REPO" --workflow "$WORKFLOW" --limit 5
+              ;;
+            trigger)
+              gh workflow run "$WORKFLOW" --repo "$REPO" --ref standalone
+              ;;
+            pull)
+              run_id="${2:-}"
+              if [ -z "$run_id" ]; then
+                run_id="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+              fi
+              mkdir -p "$DEST"
+              gh run download "$run_id" --repo "$REPO" -n JanviOS-debug-apk -D "$DEST"
+              echo "Downloaded run $run_id to $DEST"
+              ;;
+            altare)
+              shift || true
+              ssh -p "$ALTARE_PORT" "root@${ALTARE_HOST}" "$@"
+              ;;
+            *)
+              echo "Usage: janvi_cloud_build <status|trigger|pull [run_id]|altare [cmd]>"
+              ;;
+          esac
+          SH
+          chmod +x app/src/main/assets/bin/janvi_cloud_build
+
+          # Tier 3: Hybrid TF-IDF + exact-phrase Memory Search
+          cat > app/src/main/assets/bin/janvi_memory_search <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          MEM_DIR="${ANTIGEM_MEMORY_DIR:-${HOME}/.antigem/memory}"
+          QUERY="${*:-}"
+          [ -n "$QUERY" ] || { echo "Usage: janvi_memory_search <query>"; exit 1; }
+          [ -d "$MEM_DIR" ] || { echo "No memory directory at $MEM_DIR"; exit 0; }
+          if ! command -v python3 >/dev/null 2>&1; then
+            grep -rn -i -- "$QUERY" "$MEM_DIR" || true
+            exit 0
+          fi
+          python3 - "$MEM_DIR" "$QUERY" <<'PY'
+          import math, re, sys
+          from collections import Counter
+          from pathlib import Path
+
+          mem_dir = Path(sys.argv[1])
+          query = sys.argv[2].strip()
+          q_low = query.lower()
+          tok = lambda s: re.findall(r"[a-z0-9_]+", s.lower())
+          q_toks = tok(query)
+          if not q_toks:
+              sys.exit(0)
+
+          docs = []
+          for p in sorted(mem_dir.rglob("*.md")):
+              txt = p.read_text("utf-8", errors="replace")
+              docs.append((p.relative_to(mem_dir), txt, Counter(tok(txt))))
+
+          n = len(docs) or 1
+          df = Counter()
+          for _, _, c in docs:
+              for t in set(q_toks):
+                  if c[t] > 0:
+                      df[t] += 1
+
+          scored = []
+          for rel, txt, c in docs:
+              score = 0.0
+              for t in q_toks:
+                  if c[t] > 0:
+                      idf = math.log((n + 1) / (df[t] + 1)) + 1.0
+                      score += (1.0 + math.log(c[t])) * idf
+              if q_low in txt.lower():
+                  score += 2.5
+              if score > 0:
+                  snippet = next((ln.strip() for ln in txt.splitlines() if any(t in ln.lower() for t in q_toks) and ln.strip()), "")
+                  scored.append((score, str(rel), snippet[:120]))
+
+          scored.sort(reverse=True)
+          if not scored:
+              print("No matching memories.")
+          for sc, rel, snip in scored[:10]:
+              print(f"[{sc:.2f}] {rel}\n       {snip}")
+          PY
+          SH
+          chmod +x app/src/main/assets/bin/janvi_memory_search
+
+          # Tier 3: Extra LLM Provider Presets & Health Check
+          cat > app/src/main/assets/bin/janvi_llm <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          provider_info() {
+            case "$1" in
+              groq)       echo "https://api.groq.com/openai/v1|GROQ_API_KEY" ;;
+              openrouter) echo "https://openrouter.ai/api/v1|OPENROUTER_API_KEY" ;;
+              together)   echo "https://api.together.xyz/v1|TOGETHER_API_KEY" ;;
+              ollama)     echo "http://127.0.0.1:11434/v1|" ;;
+              lmstudio)   echo "http://127.0.0.1:1234/v1|" ;;
+              *)          echo "${1%/}|OPENAI_API_KEY" ;;
+            esac
+          }
+          cmd="${1:-list}"
+          case "$cmd" in
+            list)
+              for p in groq openrouter together ollama lmstudio; do
+                info="$(provider_info "$p")"
+                echo "  $p -> ${info%%|*} (key: ${info##*|})"
+              done
+              ;;
+            health|models)
+              p="${2:-}"; [ -n "$p" ] || { echo "Usage: janvi_llm $cmd <groq|openrouter|together|ollama|lmstudio|base_url>"; exit 1; }
+              info="$(provider_info "$p")"
+              base="${info%%|*}"; key_var="${info##*|}"
+              auth=()
+              if [ -n "$key_var" ] && [ -n "${!key_var:-}" ]; then
+                auth=(-H "Authorization: Bearer ${!key_var}")
+              fi
+              body="$(curl -fsS --max-time 8 "${auth[@]}" "${base}/models")"
+              if [ "$cmd" = "health" ]; then
+                echo "[OK] $p reachable at $base"
+              else
+                echo "$body" | grep -oE '"id"[[:space:]]*:[[:space:]]*"[^"]+"' | cut -d'"' -f4 | head -n 40
+              fi
+              ;;
+            *)
+              echo "Usage: janvi_llm <list|health|models> [provider]"
+              ;;
+          esac
+          SH
+          chmod +x app/src/main/assets/bin/janvi_llm
+
+          # Tier 3: Mini App SDK metadata helper (opt-in)
+          cat > app/src/main/assets/miniapp-sdk/janvi-hub.js <<'JS'
+          /* JanviOS Mini App Hub helpers (opt-in) */
+          (function () {
+            if (window.JanviHub) return;
+            window.JanviHub = {
+              version: '3.0-tier3',
+              packageId: 'in.janvios',
+              ports: { bridge: 1238, rpc: 1239, jarvis: 8768, netcap: 8777, browser: 8867, ollama: 11434 },
+              providers: {
+                groq: 'https://api.groq.com/openai/v1',
+                openrouter: 'https://openrouter.ai/api/v1',
+                together: 'https://api.together.xyz/v1',
+                ollama: 'http://127.0.0.1:11434/v1',
+                lmstudio: 'http://127.0.0.1:1234/v1'
+              }
+            };
+          })();
+          JS
+
           cat > app/src/main/assets/bin/janvi_status <<'SH'
           #!/usr/bin/env bash
           echo "=== JanviOS Service Status ==="
