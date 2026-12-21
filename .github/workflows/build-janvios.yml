@@ -36,6 +36,7 @@ jobs:
       - name: Apply JanviOS branding & Tier 1 features
         run: |
           set -e
+          sed -i 's|.*foojay-resolver-convention.*|// foojay disabled in CI (Java 21 preinstalled)|' settings.gradle.kts
           sed -i 's|variant.applicationId.set("ai.antidev")|variant.applicationId.set("in.janvios")|' app/build.gradle.kts
           sed -i 's|<string name="app_name">AntiGem Dev</string>|<string name="app_name">JanviOS</string>|' app/src/debug/res/values/strings.xml
           sed -i 's#pkg.startsWith("ai.antidev")#pkg.startsWith("ai.antidev") || pkg.startsWith("in.janvios")#' app/src/main/java/ai/antigem/data/vscreen/VScreen.kt
