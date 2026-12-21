@@ -33,7 +33,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Apply JanviOS branding & Tier 1 features
+      - name: Apply JanviOS branding & Tier 1/2 features
         run: |
           set -e
           sed -i 's|.*foojay-resolver-convention.*|// foojay disabled in CI (Java 21 preinstalled)|' settings.gradle.kts
@@ -41,7 +41,153 @@ jobs:
           sed -i 's|<string name="app_name">AntiGem Dev</string>|<string name="app_name">JanviOS</string>|' app/src/debug/res/values/strings.xml
           sed -i 's#pkg.startsWith("ai.antidev")#pkg.startsWith("ai.antidev") || pkg.startsWith("in.janvios")#' app/src/main/java/ai/antigem/data/vscreen/VScreen.kt
 
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          sp = Path("app/src/main/res/values/strings.xml")
+          stxt = sp.read_text("utf-8")
+          if "widget_services_label" not in stxt:
+              inject = (
+                  '    <string name="widget_services_label">Services status</string>\n'
+                  '    <string name="widget_services_description">Live status of JanviOS local services (Bridge, RPC, Jarvis, Netcap, Browser, Ollama)</string>\n'
+              )
+              stxt = stxt.replace("</resources>", inject + "</resources>", 1)
+              sp.write_text(stxt, "utf-8")
+          ET.fromstring(sp.read_text("utf-8"))
+
+          mp = Path("app/src/main/AndroidManifest.xml")
+          mtxt = mp.read_text("utf-8")
+          if "ServicesStatusWidgetReceiver" not in mtxt:
+              manifest_inject = '''        <receiver
+                  android:name="ai.antigem.ui.homescreen.ServicesStatusWidgetReceiver"
+                  android:exported="true"
+                  android:label="@string/widget_services_label">
+                  <intent-filter>
+                      <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                  </intent-filter>
+                  <meta-data
+                      android:name="android.appwidget.provider"
+                      android:resource="@xml/widget_services_info" />
+              </receiver>
+              <receiver
+                  android:name="ai.antigem.data.automation.JanviRoutineReceiver"
+                  android:exported="true">
+                  <intent-filter>
+                      <action android:name="android.intent.action.BOOT_COMPLETED" />
+                      <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+                      <action android:name="android.intent.action.BATTERY_LOW" />
+                  </intent-filter>
+              </receiver>
+          '''
+              mtxt = mtxt.replace("</application>", manifest_inject + "</application>", 1)
+              mp.write_text(mtxt, "utf-8")
+          ET.fromstring(mp.read_text("utf-8"))
+          print("Manifest and strings.xml updated and XML-validated.")
+          PY
+
           mkdir -p app/src/main/assets/bin app/src/main/assets/miniapp-sdk
+
+          cat > app/src/main/assets/bin/janvi_snippets <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          FILE="${HOME}/.config/janvios/snippets.tsv"
+          mkdir -p "$(dirname "$FILE")"
+          touch "$FILE"
+          case "${1:-menu}" in
+            list)
+              nl -ba "$FILE"
+              ;;
+            add)
+              shift
+              name="${1:-}"; shift || true
+              cmd="$*"
+              [ -n "$name" ] && [ -n "$cmd" ] || { echo "Usage: janvi_snippets add <name> <command>"; exit 1; }
+              printf "%s\t%s\n" "$name" "$cmd" >> "$FILE"
+              echo "Saved snippet: $name"
+              ;;
+            rm)
+              n="${2:-}"; [ -n "$n" ] || { echo "Usage: janvi_snippets rm <line-number>"; exit 1; }
+              sed -i "${n}d" "$FILE"
+              echo "Removed snippet #$n"
+              ;;
+            run)
+              n="${2:-}"; [ -n "$n" ] || { echo "Usage: janvi_snippets run <line-number>"; exit 1; }
+              cmd="$(sed -n "${n}p" "$FILE" | cut -f2-)"
+              [ -n "$cmd" ] || { echo "No snippet #$n"; exit 1; }
+              echo "> $cmd"
+              exec bash -lc "$cmd"
+              ;;
+            *)
+              echo "=== JanviOS Snippets ==="
+              if [ ! -s "$FILE" ]; then
+                echo "No snippets saved yet. Add one:"
+                echo "  janvi_snippets add status janvi_status"
+                exit 0
+              fi
+              nl -ba "$FILE"
+              read -r -p "Run # (blank to exit): " pick
+              [ -n "$pick" ] && exec "$0" run "$pick"
+              ;;
+          esac
+          SH
+          chmod +x app/src/main/assets/bin/janvi_snippets
+
+          cat > app/src/main/assets/bin/janvi_routine <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          BASE="${HOME}/.config/janvios/routines"
+          mkdir -p "$BASE/boot" "$BASE/charging" "$BASE/battery_low"
+          case "${1:-list}" in
+            list)
+              for t in boot charging battery_low; do
+                echo "[$t]"
+                ls -1 "$BASE/$t" 2>/dev/null | sed 's/^/  - /' || true
+              done
+              ;;
+            add)
+              t="${2:-}"; name="${3:-}"; shift 3 || true
+              [ -n "$t" ] && [ -n "$name" ] || { echo "Usage: janvi_routine add <boot|charging|battery_low> <name> <command>"; exit 1; }
+              f="$BASE/$t/${name}.sh"
+              printf '#!/usr/bin/env bash\n%s\n' "$*" > "$f"
+              chmod +x "$f"
+              echo "Added routine: $f"
+              ;;
+            test)
+              t="${2:-}"; [ -n "$t" ] || { echo "Usage: janvi_routine test <boot|charging|battery_low>"; exit 1; }
+              for f in "$BASE/$t"/*; do
+                [ -x "$f" ] && echo "Running $f" && "$f"
+              done
+              ;;
+            *)
+              echo "Usage: janvi_routine <list|add|test> ..."
+              ;;
+          esac
+          SH
+          chmod +x app/src/main/assets/bin/janvi_routine
+
+          cat > app/src/main/assets/bin/janvi_netcap_export <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          PORT="${NETCAP_PORT:-8777}"
+          TS="$(date +%Y%m%d_%H%M%S)"
+          DEST="${HOME}/backups/netcap"
+          mkdir -p "$DEST"
+          OUT_JSON="$DEST/netcap_${TS}.json"
+          if curl -fsS "http://127.0.0.1:${PORT}/v1/status" -o "$DEST/status_${TS}.json"; then
+            echo "Saved status: $DEST/status_${TS}.json"
+          else
+            echo "Netcap API not reachable on 127.0.0.1:${PORT}" >&2
+            exit 1
+          fi
+          curl -fsS -X POST "http://127.0.0.1:${PORT}/v1/tool/list_requests" \
+            -H "Content-Type: application/json" -d '{}' -o "$OUT_JSON" 2>/dev/null || \
+            curl -fsS "http://127.0.0.1:${PORT}/v1/ui/live" -o "$OUT_JSON" 2>/dev/null || true
+          if [ -s "$OUT_JSON" ]; then
+            echo "Exported capture: $OUT_JSON"
+          fi
+          SH
+          chmod +x app/src/main/assets/bin/janvi_netcap_export
 
           cat > app/src/main/assets/bin/janvi_status <<'SH'
           #!/usr/bin/env bash
