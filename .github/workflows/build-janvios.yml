@@ -1,0 +1,115 @@
+name: Build JanviOS Debug APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch Termux build submodules
+        run: git submodule update --init --depth 1 termux-am termux-terminal-emulator
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'agy_ide_bridge/go.mod'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Apply JanviOS branding & Tier 1 features
+        run: |
+          set -e
+          sed -i 's|variant.applicationId.set("ai.antidev")|variant.applicationId.set("in.janvios")|' app/build.gradle.kts
+          sed -i 's|<string name="app_name">AntiGem Dev</string>|<string name="app_name">JanviOS</string>|' app/src/debug/res/values/strings.xml
+          sed -i 's#pkg.startsWith("ai.antidev")#pkg.startsWith("ai.antidev") || pkg.startsWith("in.janvios")#' app/src/main/java/ai/antigem/data/vscreen/VScreen.kt
+
+          mkdir -p app/src/main/assets/bin app/src/main/assets/miniapp-sdk
+
+          cat > app/src/main/assets/bin/janvi_status <<'SH'
+          #!/usr/bin/env bash
+          echo "=== JanviOS Service Status ==="
+          for entry in "Bridge:1238" "BridgeRPC:1239" "Jarvis/Team:8768" "Netcap:8777" "BrowserMCP:8867" "Ollama:11434"; do
+            name="${entry%%:*}"; port="${entry##*:}"
+            if (echo > /dev/tcp/127.0.0.1/"$port") >/dev/null 2>&1; then
+              echo "  [UP]   $name (127.0.0.1:$port)"
+            else
+              echo "  [DOWN] $name (127.0.0.1:$port)"
+            fi
+          done
+          echo "=== Storage ==="
+          df -h "$HOME" 2>/dev/null | tail -n 1 || true
+          SH
+          chmod +x app/src/main/assets/bin/janvi_status
+
+          cat > app/src/main/assets/bin/janvi_backup_all <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          TS="$(date +%Y%m%d_%H%M%S)"
+          DEST="$HOME/backups/janvios_$TS"
+          mkdir -p "$DEST"
+          for d in "$HOME/projects" "$HOME/.antigem/memory"; do
+            if [ -d "$d" ]; then
+              name="$(basename "$d")"
+              tar -czf "$DEST/${name}.tar.gz" -C "$(dirname "$d")" "$name"
+              echo "Saved $DEST/${name}.tar.gz"
+            fi
+          done
+          echo "Backup complete: $DEST"
+          SH
+          chmod +x app/src/main/assets/bin/janvi_backup_all
+
+          cat > app/src/main/assets/miniapp-sdk/janvi-ui.css <<'CSS'
+          /* JanviOS Mini App SDK utility components (opt-in) */
+          .j-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); }
+          .j-card {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 16px;
+            padding: 14px;
+            backdrop-filter: blur(12px);
+          }
+          .j-stat { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+          .j-label { font-size: 0.78rem; opacity: 0.72; text-transform: uppercase; letter-spacing: 0.04em; }
+          .j-pill {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 4px 10px; border-radius: 999px;
+            font-size: 0.75rem; font-weight: 600;
+            background: rgba(99, 102, 241, 0.22); color: #c7d2fe;
+          }
+          .j-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            padding: 10px 16px; border-radius: 12px; border: 0;
+            font-weight: 600; cursor: pointer;
+            background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff;
+          }
+          .j-btn:active { transform: scale(0.98); opacity: 0.92; }
+          CSS
+
+      - name: Build Debug APK (full Go bridge + Netcap + Gradle)
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug -Pchroot=false
+
+      - name: Upload JanviOS Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JanviOS-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
