@@ -408,6 +408,18 @@ jobs:
           .j-btn:active { transform: scale(0.98); opacity: 0.92; }
           CSS
 
+      - name: Restore persistent debug keystore
+        env:
+          JANVIOS_KEYSTORE_B64: ${{ secrets.JANVIOS_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$JANVIOS_KEYSTORE_B64" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$JANVIOS_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "Restored persistent debug keystore to $HOME/.android/debug.keystore"
+          else
+            echo "::warning::JANVIOS_KEYSTORE_B64 secret not set — Gradle will generate an ephemeral debug keystore (future installs may conflict)."
+          fi
+
       - name: Build Debug APK (full Go bridge + Netcap + Gradle)
         run: |
           chmod +x gradlew
