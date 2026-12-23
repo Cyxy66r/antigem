@@ -188,6 +188,8 @@ private fun FollowTail(
 
 /** How often the chat screen takes message updates while the newest message is off screen (see [pacedMessages]). */
 private const val MESSAGE_PACE_MS = 250L
+/** Coalesces rapid live-stream token bursts (~20 fps) without hurting perceived smoothness. */
+private const val LIVE_STREAM_PACE_MS = 48L
 
 /**
  * The messages for the chat screen. While [slow] (no row of the newest message is on screen: the user reads older
@@ -224,10 +226,13 @@ private fun pacedMessages(
         val last = sent
         val list = feed.messages
         val lastList = last?.messages
-        // (the loading flag changing passes at once too: it goes with its messages)
-        val urgent = last == null || lastList == null || !slow() || feed.loading != last.loading || list.isEmpty() ||
-            lastList.isEmpty() || list.size < lastList.size || list.first().conversationId != lastList.first().conversationId
-        val wait = MESSAGE_PACE_MS - (android.os.SystemClock.uptimeMillis() - sentAt)
+        // (the loading flag, message count, or streaming state changing passes at once too)
+        val isSlow = slow()
+        val paceMs = if (isSlow) MESSAGE_PACE_MS else LIVE_STREAM_PACE_MS
+        val urgent = last == null || lastList == null || feed.loading != last.loading || list.isEmpty() ||
+            lastList.isEmpty() || list.size != lastList.size || list.first().conversationId != lastList.first().conversationId ||
+            list.last().isStreaming != lastList.last().isStreaming
+        val wait = paceMs - (android.os.SystemClock.uptimeMillis() - sentAt)
         if (urgent || wait <= 0) {
             timer?.cancel()
             timer = null

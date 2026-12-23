@@ -110,6 +110,8 @@ private val PRESETS get() = listOf(
     Preset("OpenRouter", L.codex.providers.presetOpenrouter, CodexProvider(name = "OpenRouter", base_url = "https://openrouter.ai/api/v1")),
     Preset("Ollama", L.codex.providers.presetOllama, CodexProvider(name = "Ollama", base_url = "http://127.0.0.1:11434/v1")),
     Preset("LM Studio", L.codex.providers.presetLmStudio, CodexProvider(name = "LM Studio", base_url = "http://127.0.0.1:1234/v1")),
+    Preset("llama.cpp", "Local llama.cpp server (OpenAI-compatible).", CodexProvider(name = "llama.cpp", base_url = "http://127.0.0.1:8080/v1")),
+    Preset("FreeLLMAPI", "Local FreeLLMAPI proxy on port 3001.", CodexProvider(name = "FreeLLMAPI", base_url = "http://127.0.0.1:3001/v1")),
     Preset(L.codex.providers.custom, L.codex.providers.presetCustom, CodexProvider())
 )
 

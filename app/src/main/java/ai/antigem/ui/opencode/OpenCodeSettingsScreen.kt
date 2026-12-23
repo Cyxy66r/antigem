@@ -502,6 +502,13 @@ private enum class ModelFilter(private val labelText: () -> String) { ALL({ L.op
     val label: String get() = labelText()
 }
 
+private val LOCAL_PRESETS = listOf(
+    Triple("Ollama", "openai", "http://127.0.0.1:11434/v1"),
+    Triple("LM Studio", "openai", "http://127.0.0.1:1234/v1"),
+    Triple("llama.cpp", "openai", "http://127.0.0.1:8080/v1"),
+    Triple("FreeLLMAPI", "openai", "http://127.0.0.1:3001/v1")
+)
+
 /**
  * Adding or editing a custom provider. Nearly full screen: an endpoint can list hundreds of models (OpenRouter has over
  * 400), so they sit in a lazy list with search, filters and select all / none, and each added model has its chips.
@@ -632,6 +639,25 @@ private fun CustomProviderDialog(backend: OpenCodeChatBackend, initial: OpenCode
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
                     item(key = "fields") {
                         Column {
+                            if (isNew) {
+                                Text("Local AI presets", fontSize = 12.sp, color = dim)
+                                Spacer(Modifier.height(4.dp))
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    LOCAL_PRESETS.forEach { (presetName, presetKind, presetUrl) ->
+                                        FilterChip(
+                                            selected = baseUrl.trim() == presetUrl,
+                                            onClick = {
+                                                name = presetName
+                                                kind = presetKind
+                                                baseUrl = presetUrl
+                                                error = null
+                                            },
+                                            label = { Text(presetName) }
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            }
                             OutlinedTextField(name, { name = it }, label = { Text(L.common.name) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Spacer(Modifier.height(8.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
