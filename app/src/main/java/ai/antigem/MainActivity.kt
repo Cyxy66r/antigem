@@ -468,6 +468,7 @@ class MainActivity : ComponentActivity() {
                 ai.antigem.ui.components.LocalTalkBackOn provides talkBackOnRoot
             ) {
             GeminiTheme(darkTheme = useDarkTheme) {
+                ai.antigem.ui.components.ProvideBouncyOverscroll {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -1374,6 +1375,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     }
+                }
                 }
             }
             }

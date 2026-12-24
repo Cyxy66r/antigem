@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -587,13 +589,13 @@ fun AgentToolCallCard(
         // Expanded Terminal / Tool Output
         AnimatedVisibility(
             visible = isExpanded,
-            enter = fadeIn(animationSpec = tween(durationMillis = 180)) + expandVertically(animationSpec = tween(durationMillis = 180)),
-            exit = fadeOut(animationSpec = tween(durationMillis = 150)) + shrinkVertically(animationSpec = tween(durationMillis = 150))
+            enter = fadeIn(animationSpec = tween(durationMillis = 160)) + expandVertically(animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 140)) + shrinkVertically(animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
         ) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = ai.antigem.theme.AppColors.terminalBg,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 12.dp, top = 4.dp, bottom = 4.dp)

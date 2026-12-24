@@ -290,7 +290,7 @@ class BouncyOverscrollEffect internal constructor(private val scope: CoroutineSc
     /** Springs from [from] back to 0 (with [velocity], if any), never further out than a sixth of the list. */
     private suspend fun springTo0(from: Float, velocity: Float, size: Float, set: (Float) -> Unit) {
         val limit = (if (size > 0f) size else FALLBACK_SIZE) / 6f
-        animate(from, 0f, velocity, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = SPRING_STIFFNESS)) { value, _ ->
+        animate(from, 0f, velocity, spring(dampingRatio = 0.78f, stiffness = SPRING_STIFFNESS)) { value, _ ->
             set(value.coerceIn(-maxOf(limit, abs(from)), maxOf(limit, abs(from))))
         }
         set(0f)

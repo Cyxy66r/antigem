@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -685,11 +686,14 @@ fun ChatInputBar(
                     .fillMaxWidth()
                     .then(if (expanded) Modifier.weight(1f) else Modifier),
                 shape = RoundedCornerShape(26.dp),
-                color = if (hasThemeWallpaper()) cardColor.copy(alpha = cardColor.alpha * 0.72f) else cardColor,
+                color = if (hasThemeWallpaper()) cardColor.copy(alpha = cardColor.alpha * 0.72f) else cardColor.copy(alpha = if (isDark) 0.90f else 0.94f),
                 contentColor = contentColorFor(cardColor),
                 border = BorderStroke(
                     1.dp,
-                    if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                    Brush.verticalGradient(
+                        if (isDark) listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))
+                        else listOf(Color.White.copy(alpha = 0.70f), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                    )
                 )
             ) {
                 if (isRecordingAudio) {
