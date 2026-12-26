@@ -55,10 +55,11 @@ func (h *Handler) JanviDoctorHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	wg.Wait()
 
-	checks := make([]DoctorCheck, 0, 4+len(tcpResults))
+	checks := make([]DoctorCheck, 0, 5+len(tcpResults))
 	checks = append(checks, DoctorCheck{Name: "bridge", OK: true, Detail: "online"})
 	checks = append(checks, tcpResults...)
 	checks = append(checks,
+		binCheck("claude", ""),
 		binCheck("gh", filepath.Join(home, ".config", "gh", "hosts.yml")),
 		binCheck("rclone", filepath.Join(home, ".config", "rclone", "rclone.conf")),
 		binCheck("git", ""),
@@ -149,8 +150,17 @@ func (h *Handler) JanviRestoreHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	defer gz.Close()
 
+	const maxRestoreFileBytes = 4 << 20
+	absHome, err := filepath.Abs(home)
+	if err != nil {
+		writeJanviJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "invalid home directory"})
+		return
+	}
+	homePrefix := absHome + string(os.PathSeparator)
+
 	tr := tar.NewReader(gz)
 	restored := 0
+	skipped := 0
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -165,26 +175,42 @@ func (h *Handler) JanviRestoreHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		clean := filepath.ToSlash(filepath.Clean(hdr.Name))
 		if strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "..") || strings.Contains(clean, "/../") {
+			skipped++
 			continue
 		}
 		if !strings.HasPrefix(clean, ".antigem/memory/") && !strings.HasPrefix(clean, ".config/janvios/") {
+			skipped++
 			continue
 		}
-		dest := filepath.Join(home, filepath.FromSlash(clean))
+		if hdr.Size < 0 || hdr.Size > maxRestoreFileBytes {
+			skipped++
+			continue
+		}
+		dest, err := filepath.Abs(filepath.Join(absHome, filepath.FromSlash(clean)))
+		if err != nil || !strings.HasPrefix(dest, homePrefix) {
+			skipped++
+			continue
+		}
 		if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
+			skipped++
 			continue
 		}
 		out, err := os.OpenFile(dest, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 		if err != nil {
+			skipped++
 			continue
 		}
-		if _, err := io.Copy(out, io.LimitReader(tr, 4<<20)); err == nil {
-			restored++
+		n, copyErr := io.Copy(out, io.LimitReader(tr, maxRestoreFileBytes+1))
+		closeErr := out.Close()
+		if copyErr != nil || closeErr != nil || n > maxRestoreFileBytes {
+			_ = os.Remove(dest)
+			skipped++
+			continue
 		}
-		_ = out.Close()
+		restored++
 	}
 
-	writeJanviJSON(w, http.StatusOK, map[string]any{"success": true, "restoredFiles": restored})
+	writeJanviJSON(w, http.StatusOK, map[string]any{"success": true, "restoredFiles": restored, "skippedFiles": skipped})
 }
 
 func (h *Handler) janviHomeDir() string {

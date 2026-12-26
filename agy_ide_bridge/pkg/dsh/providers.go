@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -126,6 +127,102 @@ func (m *Manager) handleFetchModels(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "models": models})
 }
 
+func doProviderRequestWithRetry(ctx context.Context, maxRetries int, makeReq func() (*http.Request, error)) (*http.Response, error) {
+	var lastErr error
+	for attempt := 0; attempt <= maxRetries; attempt++ {
+		req, err := makeReq()
+		if err != nil {
+			return nil, err
+		}
+		resp, err := dshProviderHTTPClient.Do(req)
+		if err != nil {
+			lastErr = err
+			if attempt < maxRetries && isTransientNetErr(err) {
+				if sleepCtx(ctx, 400*time.Millisecond) != nil {
+					return nil, ctx.Err()
+				}
+				continue
+			}
+			return nil, err
+		}
+		if attempt < maxRetries && isRetryableStatus(resp.StatusCode) {
+			wait := providerRetryDelay(resp.Header.Get("Retry-After"))
+			if wait >= 0 {
+				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+				_ = resp.Body.Close()
+				if sleepCtx(ctx, wait) != nil {
+					return nil, ctx.Err()
+				}
+				continue
+			}
+		}
+		return resp, nil
+	}
+	return nil, lastErr
+}
+
+func isTransientNetErr(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return true
+	}
+	l := strings.ToLower(err.Error())
+	return strings.Contains(l, "connection reset") || strings.Contains(l, "broken pipe") || strings.Contains(l, "eof")
+}
+
+func isRetryableStatus(code int) bool {
+	return code == http.StatusTooManyRequests || code == http.StatusBadGateway || code == http.StatusServiceUnavailable || code == http.StatusGatewayTimeout
+}
+
+func providerRetryDelay(retryAfter string) time.Duration {
+	s := strings.TrimSpace(retryAfter)
+	if s == "" {
+		return 500 * time.Millisecond
+	}
+	secs, err := strconv.Atoi(s)
+	if err != nil || secs < 0 {
+		return 500 * time.Millisecond
+	}
+	if secs > 2 {
+		return -1
+	}
+	return time.Duration(secs) * time.Second
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+func providerNetHint(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) || strings.Contains(strings.ToLower(err.Error()), "timeout") {
+		return "Timed out waiting for the model: free/busy endpoints often stall — retry or switch to a faster model / FreeLLMAPI (:3001)."
+	}
+	l := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(l, "connection refused"):
+		return "Connection refused: the local/remote server is not running on that port. Start it and retry."
+	case strings.Contains(l, "no such host"):
+		return "Host not found: check the base URL for typos or check your internet connection."
+	case strings.Contains(l, "x509") || strings.Contains(l, "tls"):
+		return "TLS/certificate error: verify https:// vs http:// and the server certificate."
+	default:
+		return "Cannot reach the server: check the base URL, port, and that the local server is running."
+	}
+}
+
 // fetchModels lists an endpoint's models with what each one can do.
 func (m *Manager) fetchModels(ctx context.Context, p CustomProvider, key string) ([]FetchedModel, error) {
 	listURL := p.rootURL() + "/models"
@@ -135,13 +232,15 @@ func (m *Manager) fetchModels(ctx context.Context, p CustomProvider, key string)
 	case APIGemini:
 		listURL += "?pageSize=1000"
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, listURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	authorize(req, p, key)
-	resp, err := dshProviderHTTPClient.Do(req)
+	resp, err := doProviderRequestWithRetry(ctx, 1, func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, listURL, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Accept", "application/json")
+		authorize(req, p, key)
+		return req, nil
+	})
 	if err != nil {
 		return nil, fmt.Errorf("could not reach %s: %w", p.BaseURL, err)
 	}
@@ -439,23 +538,20 @@ func testProvider(ctx context.Context, p CustomProvider, key, model string) Prov
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	payload, _ := json.Marshal(body)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, res.URL, bytes.NewReader(payload))
-	if err != nil {
-		res.Error = err.Error()
-		return res
-	}
-	req.Header.Set("Content-Type", "application/json")
-	authorize(req, p, key)
 	start := time.Now()
-	resp, err := dshProviderHTTPClient.Do(req)
+	resp, err := doProviderRequestWithRetry(ctx, 1, func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, res.URL, bytes.NewReader(payload))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		authorize(req, p, key)
+		return req, nil
+	})
 	res.LatencyMs = time.Since(start).Milliseconds()
 	if err != nil {
 		res.Error = err.Error()
-		if errors.Is(err, context.DeadlineExceeded) || strings.Contains(strings.ToLower(err.Error()), "timeout") {
-			res.Hint = "Timed out waiting for the model: free/busy endpoints often stall — retry or switch to a faster model / FreeLLMAPI (:3001)."
-		} else {
-			res.Hint = "Cannot reach the server: check the base URL, port, and that the local server is running."
-		}
+		res.Hint = providerNetHint(err)
 		return res
 	}
 	defer resp.Body.Close()

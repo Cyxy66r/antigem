@@ -528,6 +528,10 @@ object BuiltInThemes {
                 0xFF0D0E12, 0xFF0D0E12, 0xFF16181D, 0xFF1F2229, 0xFFECEDF0, 0xFF9297A3,
                 0xFF8B9CFF, 0xFF6E7FF3, 0xFFC4A1FF, 0xFF4ADE80, 0xFFF5B454, 0xFFF87171, 0xFF60A5FA,
                 0xFF111318, listOf(0xFFC4A1FF, 0xFF7DD3FC, 0xFF9FE2B0, 0xFFF9B98A, 0xFF5E6573, 0xFF8BB4FF, 0xFFF5D08A, 0xFFB8BDC8)),
+            seeded("janvios_electric", "JanviOS Electric", "Deep OLED black with electric blue and indigo glass accents", true,
+                0xFF07080C, 0xFF07080C, 0xFF11131A, 0xFF191C26, 0xFFEEF2FF, 0xFF94A0B8,
+                0xFF4F8CFF, 0xFF7B61FF, 0xFF22D3EE, 0xFF4ADE80, 0xFFFBBF24, 0xFFFB7185, 0xFF60A5FA,
+                0xFF0B0D14, listOf(0xFF7B61FF, 0xFF22D3EE, 0xFF86EFAC, 0xFFFDBA74, 0xFF5C6780, 0xFF4F8CFF, 0xFFFDE68A, 0xFFC8D2E8)),
             // the dark worlds: a wallpaper drawn behind the chat and the sidebar (ThemeExtras, ThemeArt), after the two best plain ones
             seeded("starry_night", L.theme.appTheme.starryNight, L.theme.appTheme.aNavySkyFullOfStarsWith, true,
                 0xFF0B1026, 0xFF0B1026, 0xFF141B38, 0xFF1C2547, 0xFFEEF1FF, 0xFFA3ABD1,

@@ -196,7 +196,7 @@ object TeamCore {
 
     fun stateLine(memberId: String): String {
         val m = member(memberId) ?: return "gone"
-        if (m.paused) return "paused"
+        if (isPaused(m)) return "paused"
         working[m.id]?.let { return it }
         val h = MemberHealth.check(vm, m)
         return if (h.ok) "ready" else "can't work: ${h.reason}"

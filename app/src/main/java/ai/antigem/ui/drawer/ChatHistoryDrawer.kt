@@ -696,9 +696,10 @@ fun ChatHistoryDrawer(
                     DropdownMenu(
                         expanded = headerMenu,
                         onDismissRequest = { headerMenu = false },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                        tonalElevation = 0.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
                         modifier = Modifier.widthIn(min = 210.dp)
                     ) {
                         @Composable

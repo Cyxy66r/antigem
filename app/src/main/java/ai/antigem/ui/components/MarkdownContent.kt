@@ -459,21 +459,23 @@ fun MarkdownBlockView(
             Surface(
                 modifier = modifier
                     .fillMaxWidth()
-                    .padding(vertical = 5.dp),
-                shape = RoundedCornerShape(6.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                    .padding(vertical = 6.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
             ) {
                 Row(modifier = Modifier.height(IntrinsicSize.Min)) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .width(4.dp)
+                            .padding(vertical = 6.dp, horizontal = 4.dp)
+                            .width(3.5.dp)
+                            .clip(RoundedCornerShape(2.dp))
                             .background(ClaudeTerracotta)
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
                     FormattedInlineText(
                         text = block.text,
-                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                        modifier = Modifier.padding(top = 8.dp, bottom = 8.dp, start = 4.dp, end = 12.dp),
                         feedPart = 0L
                     )
                 }
@@ -481,9 +483,9 @@ fun MarkdownBlockView(
         }
         is MarkdownBlock.HorizontalRule -> {
             HorizontalDivider(
-                modifier = modifier.padding(vertical = 8.dp),
+                modifier = modifier.padding(vertical = 10.dp),
                 thickness = 1.dp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
             )
         }
         is MarkdownBlock.Paragraph -> {
