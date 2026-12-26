@@ -12,12 +12,15 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.TransferableContent
@@ -679,8 +682,26 @@ fun ChatInputBar(
                 modifier = Modifier.padding(bottom = 6.dp)
             )
 
-            // Claude-style unified rounded input card
+            // Claude-style unified rounded input card (border subtly glows with theme accent while streaming)
             val cardColor = AppColors.card
+            val borderTop by animateColorAsState(
+                targetValue = when {
+                    isStreaming -> AppColors.primary.copy(alpha = if (isDark) 0.72f else 0.62f)
+                    isDark -> Color.White.copy(alpha = 0.24f)
+                    else -> Color.White.copy(alpha = 0.70f)
+                },
+                animationSpec = tween(durationMillis = 260),
+                label = "composer_border_top"
+            )
+            val borderBottom by animateColorAsState(
+                targetValue = when {
+                    isStreaming -> AppColors.primary.copy(alpha = if (isDark) 0.22f else 0.18f)
+                    isDark -> Color.White.copy(alpha = 0.06f)
+                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                },
+                animationSpec = tween(durationMillis = 260),
+                label = "composer_border_bottom"
+            )
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -688,13 +709,7 @@ fun ChatInputBar(
                 shape = RoundedCornerShape(26.dp),
                 color = if (hasThemeWallpaper()) cardColor.copy(alpha = cardColor.alpha * 0.72f) else cardColor.copy(alpha = if (isDark) 0.90f else 0.94f),
                 contentColor = contentColorFor(cardColor),
-                border = BorderStroke(
-                    1.dp,
-                    Brush.verticalGradient(
-                        if (isDark) listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))
-                        else listOf(Color.White.copy(alpha = 0.70f), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-                    )
-                )
+                border = BorderStroke(1.dp, Brush.verticalGradient(listOf(borderTop, borderBottom)))
             ) {
                 if (isRecordingAudio) {
                     val infiniteTransition = rememberInfiniteTransition(label = "recPulse")
@@ -1430,11 +1445,14 @@ fun ChatInputBar(
                         // Action Button (Send / Stop / Voice Recorder). While the agent works, a typed message is
                         // sent (it is queued, or injected by Claude); Stop shows when the box is empty.
                         if (isStreaming && !canSend) {
+                            val stopInteraction = remember { MutableInteractionSource() }
+                            val stopPressed by stopInteraction.collectIsPressedAsState()
                             Surface(
                                 onClick = onStopStreaming,
+                                interactionSource = stopInteraction,
                                 shape = CircleShape,
                                 color = ClaudeTerracotta,
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(36.dp).bouncyPress(stopPressed, scaleDown = 0.90f)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -1456,6 +1474,8 @@ fun ChatInputBar(
                                 !isOnline -> offlineMessage
                                 else -> null
                             }
+                            val sendInteraction = remember { MutableInteractionSource() }
+                            val sendPressed by sendInteraction.collectIsPressedAsState()
                             Surface(
                                 onClick = {
                                     val trimmed = textFieldState.text.toString().trim()
@@ -1477,10 +1497,12 @@ fun ChatInputBar(
                                         onSendMessage(trimmed)
                                         textFieldState.clearText()
                                 },
+                                interactionSource = sendInteraction,
                                 shape = CircleShape,
                                 color = sendBtnColor,
                                 modifier = Modifier
                                     .size(36.dp)
+                                    .bouncyPress(sendPressed, scaleDown = 0.90f)
                                     .then(if (sendStateDesc != null) Modifier.semantics { stateDescription = sendStateDesc } else Modifier)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {

@@ -44,7 +44,7 @@ internal object FeedWindow {
     /** Older rows asked for and not come after this long (the agent had nothing, a load failed): asked for again. */
     const val ASK_AGAIN_MS = 5_000L
     /** How long the end of an idle chat is on screen before its rows and messages go back to its newest part. */
-    const val TRIM_AFTER_MS = 20_000L
+    const val TRIM_AFTER_MS = 10_000L
     /**
      * No older page is asked for once the app uses this share of the memory Android gives it, or the chat's loaded
      * messages hold [MAX_LOADED_CHARS] characters: scrolling up a huge chat without end must not run the app out of
@@ -52,7 +52,7 @@ internal object FeedWindow {
      * frees what was loaded ([TRIM_AFTER_MS]).
      */
     const val MAX_HEAP_SHARE = 0.5
-    const val MAX_LOADED_CHARS = 20_000_000L
+    const val MAX_LOADED_CHARS = 12_000_000L
 
     /** The window of the chat on screen (for the prompt list: older prompts without rows are not listed). */
     @Volatile var current: FeedWindowState? = null

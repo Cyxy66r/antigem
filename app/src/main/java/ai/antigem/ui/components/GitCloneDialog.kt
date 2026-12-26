@@ -42,6 +42,8 @@ import java.io.File
 import ai.antigem.i18n.L
 
 private const val CLONED_PATH_MARKER = "ANTIGEM_CLONED_PATH="
+private val PROJECT_NAME_REGEX = Regex("[A-Za-z0-9._-]+")
+private val ANSI_ESCAPE_REGEX = Regex("\u001B\\[[;\\d]*m")
 
 /** The folder name git gives a clone of [url]: "https://github.com/a/my-repo.git" → "my-repo". */
 private fun repoNameOf(url: String): String =
@@ -79,7 +81,7 @@ fun GitCloneDialog(
 
     val trimmedUrl = repoUrl.trim()
     val urlValid = trimmedUrl.startsWith("https://") && repoNameOf(trimmedUrl).isNotBlank()
-    val nameValid = projectName.isBlank() || projectName.trim().matches(Regex("[A-Za-z0-9._-]+"))
+    val nameValid = projectName.isBlank() || projectName.trim().matches(PROJECT_NAME_REGEX)
 
     val activity = (context as? android.app.Activity) ?: ((context as? android.content.ContextWrapper)?.baseContext as? android.app.Activity)
     DisposableEffect(isRunning) {
@@ -306,7 +308,7 @@ fun GitCloneDialog(
                                 .padding(10.dp)
                         ) {
                             items(logs) { line ->
-                                val cleanLine = line.replace(Regex("\u001B\\[[;\\d]*m"), "")
+                                val cleanLine = line.replace(ANSI_ESCAPE_REGEX, "")
                                 val lineColor = when {
                                     cleanLine.startsWith("❌") || cleanLine.startsWith("fatal:") || cleanLine.startsWith("error:") -> ai.antigem.theme.AppColors.danger
                                     cleanLine.startsWith("✅") -> ai.antigem.theme.AppColors.success

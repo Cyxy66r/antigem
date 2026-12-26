@@ -565,6 +565,9 @@ func main() {
 
 	// REST Endpoints
 	mux.HandleFunc("/api/health", h.HealthHandler)
+	mux.HandleFunc("/api/janvi/doctor", h.JanviDoctorHandler)
+	mux.HandleFunc("/api/janvi/backup", h.JanviBackupHandler)
+	mux.HandleFunc("/api/janvi/backup/restore", h.JanviRestoreHandler)
 	mux.HandleFunc("/api/status", h.StatusHandler)
 	mux.HandleFunc("/api/shutdown", h.ShutdownHandler)
 	mux.HandleFunc("/api/auth/login-url", h.GetLoginURLHandler)

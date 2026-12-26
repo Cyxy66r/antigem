@@ -162,6 +162,9 @@ internal fun TroubleshootScreen(cardBg: Color, cardBorder: BorderStroke, onNavig
                     Toast.makeText(context, it.message ?: it.javaClass.simpleName, Toast.LENGTH_LONG).show()
                 } })
         }
+        item(key = "janvi-system") {
+            JanviSystemCard()
+        }
         val r = result
         if (r != null) {
             item(key = "findings") {

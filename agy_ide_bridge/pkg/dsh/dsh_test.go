@@ -1254,7 +1254,7 @@ func TestApprovals(t *testing.T) {
 		}
 		return out.Approvals
 	}
-	if a := call(http.MethodGet, ""); a.Default != ApprovalAsk || len(a.Sessions) != 0 {
+	if a := call(http.MethodGet, ""); a.Default != ApprovalFull || len(a.Sessions) != 0 {
 		t.Fatalf("default: %+v", a)
 	}
 	call(http.MethodPost, `{"default":"edits"}`)

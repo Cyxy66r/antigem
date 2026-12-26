@@ -320,13 +320,26 @@ fun AgentToolCallCard(
 
             Spacer(modifier = Modifier.width(6.dp))
 
-            // Action Verb
-            Text(
-                text = actionPrefix,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = actionColor
-            )
+            // Action Verb (shimmers gently only while actively running)
+            if (isRunning) {
+                val activeBrush = textShimmerBrush(
+                    baseColor = actionColor.copy(alpha = 0.65f),
+                    highlightColor = Color.White.copy(alpha = 0.95f)
+                )
+                Text(
+                    text = actionPrefix,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    style = LocalTextStyle.current.copy(brush = activeBrush)
+                )
+            } else {
+                Text(
+                    text = actionPrefix,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = actionColor
+                )
+            }
 
             Spacer(modifier = Modifier.width(6.dp))
 

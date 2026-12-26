@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
@@ -119,7 +120,7 @@ fun ModelSelectorBottomSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,
         tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         // The default top inset grows as the sheet's edge enters the status bar, which makes the sheet taller and so
         // moves its resting point: a fast fling then bounced it up and down without end. Instead the sheet's height
         // never depends on its position: no top inset, and at most the height that ends right below the status bar.
@@ -253,16 +254,18 @@ private fun AgyModelCard(
     val variants = remember(family) { family.variants.sortedBy { tierRank(it.tierLabel) } }
     val active = variants.firstOrNull { it.model.id == selectedModelId }
     val isActive = active != null
-    val borderColor by animateColorAsState(
-        if (isActive) accent.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f),
-        label = "model_card_border"
-    )
+    val edge = MaterialTheme.colorScheme.onSurface
+    val borderBrush = if (isActive) {
+        Brush.verticalGradient(listOf(accent.copy(alpha = 0.85f), accent.copy(alpha = 0.45f)))
+    } else {
+        Brush.verticalGradient(listOf(edge.copy(alpha = 0.16f), edge.copy(alpha = 0.05f)))
+    }
     Surface(
         onClick = { onSelect((active ?: variantWithLevel(variants, currentLevel) ?: defaultVariant(variants)).model.id) },
         enabled = !editing,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         color = ai.antigem.theme.AppColors.card,
-        border = BorderStroke(if (isActive) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(if (isActive) 1.5.dp else 1.dp, borderBrush),
         // TalkBack: "Selected" / "Not selected"
         modifier = modifier.fillMaxWidth().semantics { this.selected = isActive }
     ) {

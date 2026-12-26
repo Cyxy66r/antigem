@@ -74,6 +74,7 @@ private val SynComment: Color get() = AppColors.syntaxComment
 private val SynAnnotation: Color get() = AppColors.syntaxAnnotation
 private val SynFunction: Color get() = AppColors.syntaxFunction
 private val SynPunctuation: Color get() = AppColors.syntaxPunctuation
+private val HEAD_TAG_REGEX = Regex("<head>", RegexOption.IGNORE_CASE)
 
 /**
  * Checks whether a code block is runnable / previewable as an interactive Web/HTML/SVG Artifact.
@@ -177,7 +178,7 @@ fun prepareHtmlForPreview(rawCode: String, isDark: Boolean): String {
     if (trimmed.contains("<head", ignoreCase = true)) {
         if (!trimmed.contains("viewport", ignoreCase = true)) {
             return trimmed.replace(
-                Regex("<head>", RegexOption.IGNORE_CASE),
+                HEAD_TAG_REGEX,
                 "<head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes\">"
             )
         }

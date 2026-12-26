@@ -622,31 +622,39 @@ object ConversationExportHelper {
         return text.replace("`", "\\`").replace("\n", " ")
     }
 
+    private val CODE_BLOCK_REGEX = Regex("```([a-zA-Z0-9_-]*)\\n([\\s\\S]*?)```")
+    private val INLINE_CODE_REGEX = Regex("`([^`]+)`")
+    private val H3_REGEX = Regex("(?m)^### (.*?)$")
+    private val H2_REGEX = Regex("(?m)^## (.*?)$")
+    private val H1_REGEX = Regex("(?m)^# (.*?)$")
+    private val BOLD_REGEX = Regex("\\*\\*([^*]+)\\*\\*")
+    private val ITALIC_REGEX = Regex("\\*([^*]+)\\*")
+    private val LIST_ITEM_REGEX = Regex("(?m)^[-*] (.*?)$")
+
     private fun simpleMarkdownToHtml(text: String): String {
         var out = escapeHtml(text)
 
         // Triple backtick code blocks
-        val codeBlockRegex = Regex("```([a-zA-Z0-9_-]*)\\n([\\s\\S]*?)```")
-        out = codeBlockRegex.replace(out) { match ->
+        out = CODE_BLOCK_REGEX.replace(out) { match ->
             val lang = match.groupValues[1]
             val code = match.groupValues[2]
             "<pre><code class=\"language-$lang\">$code</code></pre>"
         }
 
         // Inline code
-        out = Regex("`([^`]+)`").replace(out, "<code>$1</code>")
+        out = INLINE_CODE_REGEX.replace(out, "<code>$1</code>")
 
         // Headers
-        out = Regex("(?m)^### (.*?)$").replace(out, "<h3>$1</h3>")
-        out = Regex("(?m)^## (.*?)$").replace(out, "<h2>$1</h2>")
-        out = Regex("(?m)^# (.*?)$").replace(out, "<h1>$1</h1>")
+        out = H3_REGEX.replace(out, "<h3>$1</h3>")
+        out = H2_REGEX.replace(out, "<h2>$1</h2>")
+        out = H1_REGEX.replace(out, "<h1>$1</h1>")
 
         // Bold & Italic
-        out = Regex("\\*\\*([^*]+)\\*\\*").replace(out, "<b>$1</b>")
-        out = Regex("\\*([^*]+)\\*").replace(out, "<i>$1</i>")
+        out = BOLD_REGEX.replace(out, "<b>$1</b>")
+        out = ITALIC_REGEX.replace(out, "<i>$1</i>")
 
         // Lists
-        out = Regex("(?m)^[-*] (.*?)$").replace(out, "<li>$1</li>")
+        out = LIST_ITEM_REGEX.replace(out, "<li>$1</li>")
 
         // Line breaks (except inside pre)
         val parts = out.split("<pre>", "</pre>")

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -19,6 +21,17 @@ import (
 // What a model can do comes from, first one that knows wins: the endpoint's list (OpenRouter's architecture and
 // supported_parameters, Gemini's token limits and thinking flag, …), Ollama's /api/show, then the models.dev catalog by
 // model id. The last two are OpenCode's (main wires them in), the same Codex's providers use.
+
+var dshProviderHTTPClient = &http.Client{
+	Transport: &http.Transport{
+		Proxy:               http.ProxyFromEnvironment,
+		DialContext:         (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		TLSHandshakeTimeout: 10 * time.Second,
+		MaxIdleConns:        64,
+		MaxIdleConnsPerHost: 16,
+		IdleConnTimeout:     90 * time.Second,
+	},
+}
 
 // ModelCaps is what is known about one listed model (nil / 0 = not known); Detected names the sources.
 type ModelCaps struct {
@@ -128,7 +141,7 @@ func (m *Manager) fetchModels(ctx context.Context, p CustomProvider, key string)
 	}
 	req.Header.Set("Accept", "application/json")
 	authorize(req, p, key)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := dshProviderHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("could not reach %s: %w", p.BaseURL, err)
 	}
@@ -434,11 +447,15 @@ func testProvider(ctx context.Context, p CustomProvider, key, model string) Prov
 	req.Header.Set("Content-Type", "application/json")
 	authorize(req, p, key)
 	start := time.Now()
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := dshProviderHTTPClient.Do(req)
 	res.LatencyMs = time.Since(start).Milliseconds()
 	if err != nil {
 		res.Error = err.Error()
-		res.Hint = "Cannot reach the server: check the base URL and the connection."
+		if errors.Is(err, context.DeadlineExceeded) || strings.Contains(strings.ToLower(err.Error()), "timeout") {
+			res.Hint = "Timed out waiting for the model: free/busy endpoints often stall — retry or switch to a faster model / FreeLLMAPI (:3001)."
+		} else {
+			res.Hint = "Cannot reach the server: check the base URL, port, and that the local server is running."
+		}
 		return res
 	}
 	defer resp.Body.Close()
@@ -465,7 +482,9 @@ func testProvider(ctx context.Context, p CustomProvider, key, model string) Prov
 	case resp.StatusCode == 400 || resp.StatusCode == 422:
 		res.Hint = "The provider rejected the request: check the model id."
 	case resp.StatusCode == 429:
-		res.Hint = "Rate limited or out of credit."
+		res.Hint = "Rate limited or out of credit: wait briefly, rotate API key, or route through FreeLLMAPI (http://127.0.0.1:3001/v1)."
+	case resp.StatusCode >= 500:
+		res.Hint = "Upstream provider error (HTTP " + fmt.Sprint(resp.StatusCode) + "): transient server issue — retry or switch model."
 	}
 	return res
 }

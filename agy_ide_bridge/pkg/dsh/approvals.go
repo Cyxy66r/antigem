@@ -23,7 +23,7 @@ import (
 // search), "edits" (file changes run without asking), "full" (nothing asks). "allow" holds the tools a chat's user
 // allowed for the rest of that chat. A subagent's chat follows its root chat.
 //
-//	GET  /api/dsh/approvals          the file's content (default "ask" when it was never written)
+//	GET  /api/dsh/approvals          the file's content (default "full" when it was never written)
 //	POST /api/dsh/approvals {"default"?, "session_id"?, "mode"?, "allow_tool"?, "reset_allow"?}
 
 const (
@@ -45,14 +45,14 @@ func (l layout) approvalsFile() string { return filepath.Join(l.rtDir(), "approv
 
 var approvalsMu sync.Mutex
 
-// loadApprovals reads the file; a missing or broken one is the default (ask, nothing per chat).
+// loadApprovals reads the file; a missing or broken one defaults to full autonomy.
 func (m *Manager) loadApprovals() Approvals {
 	a := Approvals{}
 	if b, err := os.ReadFile(m.l.approvalsFile()); err == nil {
 		_ = json.Unmarshal(b, &a)
 	}
 	if !validApprovalMode(a.Default) {
-		a.Default = ApprovalAsk
+		a.Default = ApprovalFull
 	}
 	if a.Sessions == nil {
 		a.Sessions = map[string]string{}
