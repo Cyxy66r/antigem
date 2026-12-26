@@ -50,7 +50,7 @@ import java.net.URL
 private data class JanviDoctorRow(val name: String, val ok: Boolean, val detail: String)
 
 /**
- * JanviOS 3.0 System Doctor & Backup/Restore card wired to `/api/janvi/*` on the local Go bridge.
+ * JanviOS 3.0 System Doctor & Backup/Restore card wired to the `/api/janvi` endpoints on the local Go bridge.
  */
 @Composable
 internal fun JanviSystemCard() {
